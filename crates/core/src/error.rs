@@ -17,6 +17,17 @@ pub enum Error {
     TooLarge(String),
 }
 
+impl Error {
+    /// A stable identifier for the kind of failure, so callers need not match on prose.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Error::Container(_) | Error::NotAPresentation => "not-a-pptx",
+            Error::MissingPart(_) | Error::Xml(_) => "corrupt",
+            Error::TooLarge(_) => "too-large",
+        }
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

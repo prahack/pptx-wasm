@@ -63,9 +63,25 @@ export interface RenderOptions {
   panY?: number;
 }
 
-/** Anything that went wrong that the caller might want to know about. */
+/** What kind of failure a {@link PptxError} is. Stable across 1.x; new codes may be added. */
+export type PptxErrorCode =
+  | 'invalid-source'
+  | 'fetch-failed'
+  | 'aborted'
+  | 'wasm-load-failed'
+  | 'not-a-pptx'
+  | 'corrupt'
+  | 'too-large'
+  | 'destroyed'
+  | 'slide-out-of-range'
+  | 'no-canvas-context'
+  | 'render-failed'
+  | 'unknown';
+
+/** Anything that went wrong that the caller might want to know about. Branch on `code`. */
 export class PptxError extends Error {
   constructor(
+    readonly code: PptxErrorCode,
     message: string,
     readonly cause?: unknown,
   ) {

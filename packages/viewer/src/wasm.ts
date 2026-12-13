@@ -45,6 +45,7 @@ export async function initWasm(source?: WasmSource): Promise<WasmModule> {
       ready = null;
       loadedFrom = undefined;
       throw new PptxError(
+        'wasm-load-failed',
         `could not load the pptx-wasm WASM module: ${e instanceof Error ? e.message : String(e)}`,
         e,
       );
