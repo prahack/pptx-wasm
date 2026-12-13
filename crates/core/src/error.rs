@@ -13,6 +13,8 @@ pub enum Error {
     Xml(String),
     /// The package is a valid ZIP but not a presentation (e.g. a .docx).
     NotAPresentation,
+    /// The package exceeds a resource limit (part count or inflated size).
+    TooLarge(String),
 }
 
 impl fmt::Display for Error {
@@ -24,6 +26,7 @@ impl fmt::Display for Error {
             Error::NotAPresentation => {
                 write!(f, "package is a valid archive but not a presentation")
             }
+            Error::TooLarge(m) => write!(f, "package exceeds a resource limit: {m}"),
         }
     }
 }
