@@ -7,6 +7,9 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.82"
+# The crates are an implementation detail of the npm package, which alone carries the
+# semver promise. Publishing one would make its API a second promise nobody has made.
+publish = false
 
 [workspace.dependencies]
 pptx-core = { path = "crates/core", default-features = false }
