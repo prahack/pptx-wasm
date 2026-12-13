@@ -31,8 +31,13 @@ export interface OpenOptions {
 }
 
 /** An open presentation. Call {@link Presentation.destroy} when finished with it. */
+type Inner = InstanceType<WasmModule['Presentation']>;
+
+// The handle behind a live deck, for `./debug.ts` only; `index.ts` must not re-export it.
+export let innerOf: (deck: Presentation, index: number) => Inner | null;
+
 export class Presentation {
-  #inner: InstanceType<WasmModule['Presentation']>;
+  #inner: Inner;
   #info: PresentationInfo;
   #destroyed = false;
   /** Image ids currently being decoded, so a re-render does not start a second decode. */
@@ -42,7 +47,11 @@ export class Presentation {
   #installedFonts: FontFace[] = [];
   #assetListeners = new Set<() => void>();
 
-  private constructor(inner: InstanceType<WasmModule['Presentation']>, info: PresentationInfo) {
+  static {
+    innerOf = (deck, index) => (deck.#destroyed || !deck.#valid(index) ? null : deck.#inner);
+  }
+
+  private constructor(inner: Inner, info: PresentationInfo) {
     this.#inner = inner;
     this.#info = info;
   }
@@ -220,17 +229,6 @@ export class Presentation {
   }
 
   /**
-   * A textual dump of a slide's draw commands.
-   *
-   * Diagnostic, not API: it is how you tell a layout bug from a rasterisation bug when a
-   * slide looks wrong. The format is not stable.
-   */
-  debugTrace(index: number, width = 960, height = 540): string {
-    if (this.#destroyed || !this.#valid(index)) return '';
-    return this.#inner.debugTrace(index, width, height);
-  }
-
-  /**
    * Where the text is on a slide, in device pixels, for building a selectable layer.
    *
    * The positions come from the same walk the renderer uses, so a run culled from the
@@ -315,12 +313,6 @@ export class Presentation {
       if (count > 0) hits.push({ index: i, count });
     }
     return hits;
-  }
-
-  /** What a WebGPU backend would need for this slide. Diagnostic. */
-  gpuRequirements(index: number): string {
-    if (this.#destroyed || !this.#valid(index)) return '';
-    return this.#inner.gpuRequirements(index);
   }
 
   /** Drops cached layouts. Rebuilt on demand. */

@@ -46,6 +46,11 @@
       "import": "./dist/react.js",
       "require": "./dist/react.cjs"
     },
+    "./debug": {
+      "types": "./dist/debug.d.ts",
+      "import": "./dist/debug.js",
+      "require": "./dist/debug.cjs"
+    },
     "./wasm": "./dist/pptx_bg.wasm"
   },
   "files": [

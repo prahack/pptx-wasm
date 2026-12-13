@@ -9,6 +9,7 @@
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { debugTrace, gpuRequirements } from '../debug.js';
 import { Presentation } from '../presentation.js';
 import { PresentationViewer, type PresentationViewerHandle } from '../react.js';
 import type { PresentationInfo } from '../types.js';
@@ -22,6 +23,11 @@ declare global {
     __pptx?: { Presentation: typeof Presentation };
   }
 }
+
+const debugDeck = (deck: Presentation | null | undefined, slide: number): string =>
+  deck ? debugTrace(deck, slide, 960, 540) : '';
+const gpuDeck = (deck: Presentation | null | undefined, slide: number): string =>
+  deck ? gpuRequirements(deck, slide) : '';
 
 // The bench measures the API layer without React in the way, so it needs a handle on it.
 window.__pptx = { Presentation };
@@ -69,7 +75,7 @@ function Harness() {
       raf = requestAnimationFrame(() => {
         raf = requestAnimationFrame(() => {
           if (cancelled) return;
-          window.__pptxTrace = viewer.current?.presentation?.debugTrace(slide) ?? '';
+          window.__pptxTrace = debugDeck(viewer.current?.presentation, slide);
           window.__pptxReady = true;
         });
       });
@@ -181,7 +187,7 @@ function Harness() {
         <details style={{ marginTop: 12 }}>
           <summary style={{ cursor: 'pointer' }}>Diagnostics for this slide</summary>
           <p style={{ color: '#666', margin: '8px 0' }}>
-            GPU backend would need: {viewer.current?.presentation?.gpuRequirements(slide)}
+            GPU backend would need: {gpuDeck(viewer.current?.presentation, slide)}
           </p>
           <pre
             style={{
@@ -193,7 +199,7 @@ function Harness() {
               fontSize: 12,
             }}
           >
-            {viewer.current?.presentation?.debugTrace(slide)}
+            {debugDeck(viewer.current?.presentation, slide)}
           </pre>
         </details>
       )}
