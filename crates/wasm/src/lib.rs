@@ -80,14 +80,25 @@ pub struct Presentation {
     requested: RefCell<HashMap<u32, bool>>,
 }
 
+/// A JS `Error` carrying `code`, which `PptxError` reads instead of parsing the message.
+fn js_error(code: &str, message: &str) -> JsValue {
+    let error = js_sys::Error::new(message);
+    // Setting a property on a fresh Error object cannot fail.
+    let _ = js_sys::Reflect::set(&error, &JsValue::from_str("code"), &JsValue::from_str(code));
+    error.into()
+}
+
 #[wasm_bindgen]
 impl Presentation {
     /// Opens a `.pptx` from its bytes.
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: Vec<u8>) -> Result<Presentation, JsValue> {
-        let inner = pptx_core::open(bytes).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let inner = pptx_core::open(bytes).map_err(|e| js_error(e.code(), &e.to_string()))?;
         let measure = CanvasTextMeasure::new().ok_or_else(|| {
-            JsValue::from_str("could not create a 2D context for text measurement")
+            js_error(
+                "no-canvas-context",
+                "could not create a 2D context for text measurement",
+            )
         })?;
         Ok(Presentation {
             inner,

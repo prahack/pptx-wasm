@@ -43,6 +43,26 @@ pub mod rel_type {
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/font";
 }
 
+/// Caps on what an untrusted package may make us allocate. A `.pptx` is attacker-supplied,
+/// and a panic or OOM aborts the whole WASM module rather than degrading one slide.
+#[derive(Clone, Copy)]
+pub(crate) struct Limits {
+    /// Entries in the archive. A 250-slide deck holds about 1,500.
+    pub max_parts: usize,
+    /// Inflated bytes of any one part, enforced while inflating, not from the header.
+    pub max_part: u64,
+    /// Inflated bytes summed over every part read. The cache keeps them all alive.
+    pub max_total: u64,
+}
+
+impl Limits {
+    pub(crate) const DEFAULT: Limits = Limits {
+        max_parts: 10_000,
+        max_part: 512 * 1024 * 1024,
+        max_total: 1024 * 1024 * 1024,
+    };
+}
+
 /// A read-only `.pptx` package.
 pub struct Package {
     archive: RefCell<zip::ZipArchive<Cursor<Vec<u8>>>>,
@@ -53,13 +73,27 @@ pub struct Package {
     cache: RefCell<HashMap<String, std::rc::Rc<[u8]>>>,
     rels_cache: RefCell<HashMap<String, std::rc::Rc<Relationships>>>,
     content_types: ContentTypes,
+    limits: Limits,
+    /// Inflated bytes handed out so far, checked against `limits.max_total`.
+    inflated: std::cell::Cell<u64>,
 }
 
 impl Package {
     pub fn open(bytes: Vec<u8>) -> Result<Package> {
+        Self::open_with_limits(bytes, Limits::DEFAULT)
+    }
+
+    pub(crate) fn open_with_limits(bytes: Vec<u8>, limits: Limits) -> Result<Package> {
         let cursor = Cursor::new(bytes);
         let mut archive = zip::ZipArchive::new(cursor)
             .map_err(|e| Error::Container(format!("not a zip archive: {e}")))?;
+        if archive.len() > limits.max_parts {
+            return Err(Error::TooLarge(format!(
+                "{} entries in the archive, limit is {}",
+                archive.len(),
+                limits.max_parts
+            )));
+        }
 
         let mut index = HashMap::with_capacity(archive.len());
         for i in 0..archive.len() {
@@ -81,6 +115,8 @@ impl Package {
             cache: RefCell::new(HashMap::new()),
             rels_cache: RefCell::new(HashMap::new()),
             content_types: ContentTypes::default(),
+            limits,
+            inflated: std::cell::Cell::new(0),
         };
 
         let ct_bytes = package
@@ -107,20 +143,33 @@ impl Package {
         let idx = *self.index.get(&key)?;
         let mut archive = self.archive.borrow_mut();
         let mut entry = archive.by_index(idx).ok()?;
-        // Guard against a zip bomb declaring an implausible inflated size.
-        const MAX_PART: u64 = 512 * 1024 * 1024;
-        if entry.size() > MAX_PART {
+        let budget = self
+            .limits
+            .max_part
+            .min(self.limits.max_total.saturating_sub(self.inflated.get()));
+        if entry.size() > budget {
             log::warn!(
-                "part {normalized} declares {} bytes; refusing",
+                "part {normalized} declares {} bytes, over the remaining budget of {budget}; refusing",
                 entry.size()
             );
             return None;
         }
+        // The declared size is attacker-controlled, so bound the read itself as well.
         let mut buf = Vec::with_capacity(entry.size() as usize);
-        if let Err(e) = entry.read_to_end(&mut buf) {
+        if let Err(e) = (&mut entry)
+            .take(budget.saturating_add(1))
+            .read_to_end(&mut buf)
+        {
             log::warn!("part {normalized} failed to inflate: {e}");
             return None;
         }
+        if buf.len() as u64 > budget {
+            log::warn!(
+                "part {normalized} inflates past the remaining budget of {budget}; refusing"
+            );
+            return None;
+        }
+        self.inflated.set(self.inflated.get() + buf.len() as u64);
         let rc: std::rc::Rc<[u8]> = buf.into();
         self.cache.borrow_mut().insert(key, rc.clone());
         Some(rc)
@@ -364,6 +413,55 @@ mod tests {
         assert!(
             std::rc::Rc::ptr_eq(&first, &second),
             "second read should hit the cache"
+        );
+    }
+
+    const SMALL: Limits = Limits {
+        max_parts: 3,
+        max_part: 64,
+        max_total: 100,
+    };
+
+    #[test]
+    fn too_many_parts_is_refused_at_open() {
+        let zip = build_zip(&[
+            ("[Content_Types].xml", CT),
+            ("a.xml", b"<a/>"),
+            ("b.xml", b"<b/>"),
+            ("c.xml", b"<c/>"),
+        ]);
+        assert!(matches!(
+            Package::open_with_limits(zip, SMALL),
+            Err(Error::TooLarge(_))
+        ));
+    }
+
+    #[test]
+    fn a_part_over_the_per_part_cap_is_absent_not_fatal() {
+        let big = vec![b'x'; 65];
+        let zip = build_zip(&[("[Content_Types].xml", b"<Types/>"), ("big.bin", &big)]);
+        let limits = Limits {
+            max_total: 10_000,
+            ..SMALL
+        };
+        let pkg = Package::open_with_limits(zip, limits).expect("open");
+        assert!(pkg.part("big.bin").is_none());
+    }
+
+    #[test]
+    fn parts_stop_inflating_once_the_total_budget_is_spent() {
+        let chunk = vec![b'x'; 60];
+        let zip = build_zip(&[
+            ("[Content_Types].xml", b"<Types/>"),
+            ("a.bin", &chunk),
+            ("b.bin", &chunk),
+        ]);
+        let pkg = Package::open_with_limits(zip, SMALL).expect("open");
+        assert!(pkg.part("a.bin").is_some());
+        assert!(pkg.part("b.bin").is_none(), "8 + 60 + 60 exceeds 100");
+        assert!(
+            pkg.part("a.bin").is_some(),
+            "a cached part costs nothing more"
         );
     }
 

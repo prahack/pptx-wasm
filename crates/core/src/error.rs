@@ -13,6 +13,19 @@ pub enum Error {
     Xml(String),
     /// The package is a valid ZIP but not a presentation (e.g. a .docx).
     NotAPresentation,
+    /// The package exceeds a resource limit (part count or inflated size).
+    TooLarge(String),
+}
+
+impl Error {
+    /// A stable identifier for the kind of failure, so callers need not match on prose.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Error::Container(_) | Error::NotAPresentation => "not-a-pptx",
+            Error::MissingPart(_) | Error::Xml(_) => "corrupt",
+            Error::TooLarge(_) => "too-large",
+        }
+    }
 }
 
 impl fmt::Display for Error {
@@ -24,6 +37,7 @@ impl fmt::Display for Error {
             Error::NotAPresentation => {
                 write!(f, "package is a valid archive but not a presentation")
             }
+            Error::TooLarge(m) => write!(f, "package exceeds a resource limit: {m}"),
         }
     }
 }

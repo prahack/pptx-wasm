@@ -14,6 +14,7 @@ export { Presentation, type OpenOptions } from './presentation.js';
 export { initWasm, isWasmReady, wasmVersion } from './wasm.js';
 export {
   PptxError,
+  type PptxErrorCode,
   type EmbeddedFont,
   type EmbeddedFontVariant,
   type Fit,

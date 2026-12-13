@@ -100,7 +100,7 @@ export const PresentationViewer = forwardRef<PresentationViewerHandle, Presentat
         })
         .catch((e: unknown) => {
           if (cancelled) return;
-          const err = e instanceof PptxError ? e : new PptxError(String(e), e);
+          const err = e instanceof PptxError ? e : new PptxError('unknown', String(e), e);
           setError(err);
           handlers.current.onError?.(err);
         });
@@ -132,7 +132,7 @@ export const PresentationViewer = forwardRef<PresentationViewerHandle, Presentat
       // A frame that was missing images is redrawn from the `onAssetsReady` subscription
       // below, not from a guessed delay here.
       deck.render(index, canvas, { fit, zoom }).catch((e: unknown) => {
-        const err = e instanceof PptxError ? e : new PptxError(String(e), e);
+        const err = e instanceof PptxError ? e : new PptxError('unknown', String(e), e);
         setError(err);
         handlers.current.onError?.(err);
       });

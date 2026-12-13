@@ -10,6 +10,7 @@
 import { initWasm, type WasmModule } from './wasm.js';
 import {
   PptxError,
+  type PptxErrorCode,
   type EmbeddedFont,
   type PresentationInfo,
   type RenderOptions,
@@ -30,8 +31,13 @@ export interface OpenOptions {
 }
 
 /** An open presentation. Call {@link Presentation.destroy} when finished with it. */
+type Inner = InstanceType<WasmModule['Presentation']>;
+
+// The handle behind a live deck, for `./debug.ts` only; `index.ts` must not re-export it.
+export let innerOf: (deck: Presentation, index: number) => Inner | null;
+
 export class Presentation {
-  #inner: InstanceType<WasmModule['Presentation']>;
+  #inner: Inner;
   #info: PresentationInfo;
   #destroyed = false;
   /** Image ids currently being decoded, so a re-render does not start a second decode. */
@@ -41,7 +47,11 @@ export class Presentation {
   #installedFonts: FontFace[] = [];
   #assetListeners = new Set<() => void>();
 
-  private constructor(inner: InstanceType<WasmModule['Presentation']>, info: PresentationInfo) {
+  static {
+    innerOf = (deck, index) => (deck.#destroyed || !deck.#valid(index) ? null : deck.#inner);
+  }
+
+  private constructor(inner: Inner, info: PresentationInfo) {
     this.#inner = inner;
     this.#info = info;
   }
@@ -57,7 +67,11 @@ export class Presentation {
     try {
       inner = new wasm.Presentation(bytes);
     } catch (e) {
-      throw new PptxError(`could not open the presentation: ${errorText(e)}`, e);
+      throw new PptxError(
+        wasmCode(e, 'corrupt'),
+        `could not open the presentation: ${errorText(e)}`,
+        e,
+      );
     }
 
     const info: PresentationInfo = {
@@ -155,9 +169,12 @@ export class Presentation {
     canvas: HTMLCanvasElement,
     options: RenderOptions = {},
   ): Promise<{ complete: boolean }> {
-    if (this.#destroyed) throw new PptxError('presentation has been destroyed');
+    if (this.#destroyed) throw new PptxError('destroyed', 'presentation has been destroyed');
     if (!this.#valid(index)) {
-      throw new PptxError(`slide ${index} is out of range (0..${this.slideCount - 1})`);
+      throw new PptxError(
+        'slide-out-of-range',
+        `slide ${index} is out of range (0..${this.slideCount - 1})`,
+      );
     }
 
     const width = options.width ?? canvas.clientWidth ?? canvas.width;
@@ -172,7 +189,7 @@ export class Presentation {
     if (canvas.height !== ph) canvas.height = ph;
 
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new PptxError('could not get a 2D context from the canvas');
+    if (!ctx) throw new PptxError('no-canvas-context', 'could not get a 2D context from the canvas');
 
     await this.#ensureFonts(index);
     const pending = this.#startDecoding(index);
@@ -190,7 +207,11 @@ export class Presentation {
         options.panY ?? 0,
       );
     } catch (e) {
-      throw new PptxError(`could not render slide ${index}: ${errorText(e)}`, e);
+      throw new PptxError(
+        'render-failed',
+        `could not render slide ${index}: ${errorText(e)}`,
+        e,
+      );
     }
     return { complete: pending.length === 0 };
   }
@@ -205,17 +226,6 @@ export class Presentation {
   notes(index: number): string {
     if (this.#destroyed || !this.#valid(index)) return '';
     return this.#inner.slideNotes(index);
-  }
-
-  /**
-   * A textual dump of a slide's draw commands.
-   *
-   * Diagnostic, not API: it is how you tell a layout bug from a rasterisation bug when a
-   * slide looks wrong. The format is not stable.
-   */
-  debugTrace(index: number, width = 960, height = 540): string {
-    if (this.#destroyed || !this.#valid(index)) return '';
-    return this.#inner.debugTrace(index, width, height);
   }
 
   /**
@@ -303,12 +313,6 @@ export class Presentation {
       if (count > 0) hits.push({ index: i, count });
     }
     return hits;
-  }
-
-  /** What a WebGPU backend would need for this slide. Diagnostic. */
-  gpuRequirements(index: number): string {
-    if (this.#destroyed || !this.#valid(index)) return '';
-    return this.#inner.gpuRequirements(index);
   }
 
   /** Drops cached layouts. Rebuilt on demand. */
@@ -488,13 +492,26 @@ async function toBytes(
     return new Uint8Array(await src.arrayBuffer());
   }
   if (typeof src === 'string') {
-    const response = await fetch(src, { signal });
+    let response: Response;
+    try {
+      response = await fetch(src, { signal });
+    } catch (e) {
+      const aborted = e instanceof DOMException && e.name === 'AbortError';
+      throw new PptxError(
+        aborted ? 'aborted' : 'fetch-failed',
+        `could not fetch ${src}: ${errorText(e)}`,
+        e,
+      );
+    }
     if (!response.ok) {
-      throw new PptxError(`could not fetch ${src}: ${response.status} ${response.statusText}`);
+      throw new PptxError(
+        'fetch-failed',
+        `could not fetch ${src}: ${response.status} ${response.statusText}`,
+      );
     }
     return new Uint8Array(await response.arrayBuffer());
   }
-  throw new PptxError('src must be a URL, File, Blob, ArrayBuffer or Uint8Array');
+  throw new PptxError('invalid-source', 'src must be a URL, File, Blob, ArrayBuffer or Uint8Array');
 }
 
 function parseJson<T>(text: string, fallback: T): T {
@@ -503,6 +520,12 @@ function parseJson<T>(text: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+/** The `code` the WASM side attached to an error, or `otherwise` when it attached none. */
+function wasmCode(e: unknown, otherwise: PptxErrorCode): PptxErrorCode {
+  const code = (e as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? (code as PptxErrorCode) : otherwise;
 }
 
 function errorText(e: unknown): string {

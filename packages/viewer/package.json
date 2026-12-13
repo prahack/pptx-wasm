@@ -1,6 +1,6 @@
 {
   "name": "pptx-wasm",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "Browser-native, read-only .pptx renderer. Rust/WASM core, canvas output, no server-side conversion and nothing uploaded.",
   "keywords": [
     "pptx",
@@ -45,6 +45,11 @@
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js",
       "require": "./dist/react.cjs"
+    },
+    "./debug": {
+      "types": "./dist/debug.d.ts",
+      "import": "./dist/debug.js",
+      "require": "./dist/debug.cjs"
     },
     "./wasm": "./dist/pptx_bg.wasm"
   },

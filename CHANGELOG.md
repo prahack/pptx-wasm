@@ -4,8 +4,50 @@ Notable changes to `pptx-wasm`. Dates are release dates; the payload figure is t
 module plus its JS glue, which is what a browser downloads.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
-project uses [semantic versioning](https://semver.org/) — pre-1.0, so the minor version
-carries breaking changes.
+project uses [semantic versioning](https://semver.org/). From 1.0.0 a breaking change to
+the `pptx-wasm` and `pptx-wasm/react` entry points needs a major version; `pptx-wasm/debug`
+is outside that promise.
+
+## 1.0.0
+
+1.0 is a promise not to break callers of `pptx-wasm` and `pptx-wasm/react`. It is not a
+claim of feature completeness; the gaps are listed below.
+
+**Breaking**
+
+- `PptxError` now has a `code` (`PptxErrorCode`), and its constructor takes the code first.
+  Callers can tell `not-a-pptx` from `fetch-failed` without matching on English prose.
+- `deck.debugTrace()` and `deck.gpuRequirements()` moved to the `pptx-wasm/debug` entry
+  point as `debugTrace(deck, …)` and `gpuRequirements(deck, …)`, outside the semver
+  promise.
+
+**Fixed**
+
+- A package with more than 10,000 entries is refused with `too-large`. Inflating stops
+  once 1 GB has been read across all parts, and a part's 512 MB cap is now enforced
+  while inflating rather than trusted from the size its ZIP header declares.
+
+**Added**
+
+- Fuzz targets in `fuzz/` for the package reader and for slide XML. Five minutes on each
+  found no crash in 73,737 runs.
+
+**Changed**
+
+- The Rust crates are marked `publish = false`. They are an implementation detail of the
+  npm package and carry no compatibility promise of their own.
+- The module is 326.0 KB gzipped (334.0 KB with its JS glue), up from 323.2 KB. Without
+  `charts` and `tables` it is 279.5 KB.
+
+**Known gaps**
+
+- Not rendered: 3-D bevels, SmartArt, OLE embeddings (shown as their fallback image where
+  the file has one), animations and transitions, and EMF/WMF images.
+- Not yet checked against PowerPoint itself, only against LibreOffice: autofit on `m4`
+  when no `fontScale` is given, the action-button bevel, the `flowChartTerminator` end
+  caps, and where the soft-edge fade starts. A fix for any of them is a patch release.
+- The fuzz corpus is built from this repository's own fixtures. No decks from outside
+  sources have been run yet.
 
 ## 0.3.0
 

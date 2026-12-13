@@ -76,6 +76,10 @@ Known gaps: 3-D bevels, SmartArt and OLE embeddings (these render as their
 fallback image where the file provides one), animations and transitions, and EMF/WMF
 images — which no browser can decode.
 
+Checked against LibreOffice but not yet against PowerPoint: autofit when a deck gives no
+`fontScale`, the action-button bevel, the `flowChartTerminator` end caps, and where the
+soft-edge fade starts. These may change in a patch release.
+
 ## Framework-agnostic API
 
 ```ts
@@ -129,8 +133,35 @@ to `onAssetsReady` and draw again.
 | `deck.evict()` | drop cached layouts under memory pressure |
 | `deck.destroy()` | free the WASM-side deck and uninstall embedded fonts |
 
-`deck.debugTrace(index)` and `deck.gpuRequirements(index)` are diagnostics. Their output
-format is not stable; do not build on them.
+### Errors
+
+Everything the package throws is a `PptxError`. Branch on `error.code`, not the message:
+
+| `code` | meaning |
+|---|---|
+| `invalid-source` | `src` is not a URL, `File`, `Blob`, `ArrayBuffer` or `Uint8Array` |
+| `fetch-failed` | the network request failed or returned a non-2xx status |
+| `aborted` | the `signal` passed to `open` was aborted |
+| `wasm-load-failed` | the WASM module could not be fetched or instantiated |
+| `not-a-pptx` | the bytes are not a ZIP, or are a ZIP but not a presentation |
+| `corrupt` | a part the deck cannot render without is missing or unreadable |
+| `too-large` | the package exceeds a resource limit (10,000 parts) |
+| `destroyed` | the deck was used after `destroy()` |
+| `slide-out-of-range` | the slide index does not exist |
+| `no-canvas-context` | the browser would not provide a 2D canvas context |
+| `render-failed` | drawing a slide failed |
+| `unknown` | anything else, wrapped by `<PresentationViewer/>` |
+
+New codes may be added in a minor release; handle the default case.
+
+### Diagnostics
+
+`pptx-wasm/debug` exports `debugTrace(deck, index, width, height)` and
+`gpuRequirements(deck, index)`. They sit outside the semver promise, and their output
+format may change in any release.
+
+The Rust crates in this repository are an implementation detail of this package and are
+not published.
 
 ## React
 

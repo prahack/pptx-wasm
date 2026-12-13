@@ -113,6 +113,7 @@ export default defineConfig(({ command }) => ({
             entry: {
               index: resolve(__dirname, 'src/index.ts'),
               react: resolve(__dirname, 'src/react.tsx'),
+              debug: resolve(__dirname, 'src/debug.ts'),
             },
             formats: ['es', 'cjs'],
             fileName: (format, name) => `${name}.${format === 'es' ? 'js' : 'cjs'}`,
