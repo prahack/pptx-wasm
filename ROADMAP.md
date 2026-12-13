@@ -329,13 +329,17 @@ might panic on a malformed file, or whose bevels are a guess, is not.
 
 ### The order
 
-1. PowerPoint spot-check — resolves five questions at once.
+1. PowerPoint spot-check — resolves five questions at once. *Not done at 1.0.0: the four
+   still open ship listed as unverified in the README and changelog, so a fix is a patch.*
 2. `cargo-fuzz` over `Presentation::open`, plus a corpus of real decks nobody here wrote.
    The flowchart hole proved that fixtures written by the implementer share the
-   implementer's blind spots.
-3. Finish the resource limits: total inflated size and part count.
-4. API review: hide the diagnostics, give `PptxError` a `code`, state the crates' status.
-5. Then 1.0, with the gaps written down.
+   implementer's blind spots. *Harness landed in `fuzz/` (`open` and `slide_xml`); five
+   minutes each found no crash in 73,737 runs. The outside corpus is still missing.*
+3. ~~Finish the resource limits: total inflated size and part count.~~ **Done**: 10,000
+   entries, 1 GB inflated in total, and the per-part cap enforced while inflating.
+4. ~~API review: hide the diagnostics, give `PptxError` a `code`, state the crates' status.~~
+   **Done**: `pptx-wasm/debug`, `PptxErrorCode`, and the crates are `publish = false`.
+5. ~~Then 1.0, with the gaps written down.~~ **Released as 1.0.0.**
 
 Everything else on this document — EMF, SmartArt, the SVG backend, wrappers — is 1.x work.
 
