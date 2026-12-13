@@ -1,0 +1,32 @@
+[package]
+name = "pptx-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pptx-core = { path = "../crates/core" }
+pptx-renderer = { path = "../crates/renderer" }
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+
+# Its own workspace: the fuzz build needs nightly and sanitizer flags the main one must not see.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "open"
+path = "fuzz_targets/open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "slide_xml"
+path = "fuzz_targets/slide_xml.rs"
+test = false
+doc = false
+bench = false
